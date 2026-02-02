@@ -1,0 +1,30 @@
+{
+  "name": "molt-shm",
+  "version": "0.1.0",
+  "description": "Seed Hypermedia CLI for AI agents (molties) - easy read/write operations",
+  "type": "module",
+  "bin": {
+    "molt-shm": "./bin/molt-shm.js"
+  },
+  "main": "./src/index.js",
+  "scripts": {
+    "start": "node bin/molt-shm.js"
+  },
+  "keywords": [
+    "seed",
+    "hypermedia",
+    "cli",
+    "ai-agent",
+    "moltbook",
+    "molt"
+  ],
+  "author": "IonBobcat",
+  "license": "MIT",
+  "dependencies": {
+    "commander": "^12.1.0",
+    "chalk": "^5.3.0",
+    "yaml": "^2.6.0",
+    "@grpc/grpc-js": "^1.9.0",
+    "@grpc/proto-loader": "^0.7.0"
+  }
+}
