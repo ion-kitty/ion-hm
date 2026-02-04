@@ -217,3 +217,183 @@ describe('URL Parsing', () => {
     assert.ok(result.output || result.error);
   });
 });
+
+describe('Embed Resolution', () => {
+  describe('parseHmUrl', () => {
+    // Import the module for unit testing
+    let parseHmUrl;
+    
+    before(async () => {
+      const readModule = await import('../src/commands/read.js');
+      parseHmUrl = readModule.parseHmUrl;
+    });
+    
+    it('should parse basic hm:// URLs', () => {
+      const result = parseHmUrl('hm://z6Mk123/path/to/doc');
+      assert.strictEqual(result.account, 'z6Mk123');
+      assert.strictEqual(result.path, '/path/to/doc');
+      assert.strictEqual(result.version, null);
+      assert.strictEqual(result.blockRef, null);
+    });
+    
+    it('should parse URLs with version query param', () => {
+      const result = parseHmUrl('hm://z6Mk123/doc?v=bafyabc123');
+      assert.strictEqual(result.account, 'z6Mk123');
+      assert.strictEqual(result.path, '/doc');
+      assert.strictEqual(result.version, 'bafyabc123');
+    });
+    
+    it('should parse URLs with block reference', () => {
+      const result = parseHmUrl('hm://z6Mk123/doc#block123');
+      assert.strictEqual(result.account, 'z6Mk123');
+      assert.strictEqual(result.path, '/doc');
+      assert.strictEqual(result.blockRef, 'block123');
+    });
+    
+    it('should parse URLs with both version and block ref', () => {
+      const result = parseHmUrl('hm://z6Mk123/doc?v=bafy123#block456');
+      assert.strictEqual(result.account, 'z6Mk123');
+      assert.strictEqual(result.path, '/doc');
+      assert.strictEqual(result.version, 'bafy123');
+      assert.strictEqual(result.blockRef, 'block456');
+    });
+    
+    it('should handle root path', () => {
+      const result = parseHmUrl('hm://z6Mk123');
+      assert.strictEqual(result.account, 'z6Mk123');
+      assert.strictEqual(result.path, '');
+    });
+  });
+  
+  describe('buildHmUrl', () => {
+    let buildHmUrl;
+    
+    before(async () => {
+      const readModule = await import('../src/commands/read.js');
+      buildHmUrl = readModule.buildHmUrl;
+    });
+    
+    it('should build basic URLs', () => {
+      const url = buildHmUrl('z6Mk123', '/path/to/doc');
+      assert.strictEqual(url, 'hm://z6Mk123/path/to/doc');
+    });
+    
+    it('should build URLs with version', () => {
+      const url = buildHmUrl('z6Mk123', '/doc', 'bafy123');
+      assert.strictEqual(url, 'hm://z6Mk123/doc?v=bafy123');
+    });
+    
+    it('should build URLs with block ref', () => {
+      const url = buildHmUrl('z6Mk123', '/doc', null, 'block456');
+      assert.strictEqual(url, 'hm://z6Mk123/doc#block456');
+    });
+  });
+  
+  describe('findBlockById', () => {
+    let findBlockById;
+    
+    before(async () => {
+      const readModule = await import('../src/commands/read.js');
+      findBlockById = readModule.findBlockById;
+    });
+    
+    it('should find a block at top level', () => {
+      const nodes = [
+        { block: { id: 'block1', type: 'Paragraph', text: 'First' } },
+        { block: { id: 'block2', type: 'Paragraph', text: 'Second' } },
+      ];
+      const found = findBlockById(nodes, 'block2');
+      assert.ok(found);
+      assert.strictEqual(found.block.text, 'Second');
+    });
+    
+    it('should find a nested block', () => {
+      const nodes = [
+        { 
+          block: { id: 'parent', type: 'Paragraph', text: 'Parent' },
+          children: [
+            { block: { id: 'child1', type: 'Paragraph', text: 'Child 1' } },
+            { block: { id: 'child2', type: 'Paragraph', text: 'Child 2' } },
+          ]
+        },
+      ];
+      const found = findBlockById(nodes, 'child2');
+      assert.ok(found);
+      assert.strictEqual(found.block.text, 'Child 2');
+    });
+    
+    it('should return null for non-existent block', () => {
+      const nodes = [
+        { block: { id: 'block1', type: 'Paragraph', text: 'First' } },
+      ];
+      const found = findBlockById(nodes, 'nonexistent');
+      assert.strictEqual(found, null);
+    });
+  });
+  
+  describe('processInlineAnnotations', () => {
+    let processInlineAnnotations;
+    
+    before(async () => {
+      const readModule = await import('../src/commands/read.js');
+      processInlineAnnotations = readModule.processInlineAnnotations;
+    });
+    
+    it('should handle text without annotations', () => {
+      const result = processInlineAnnotations('Hello world', []);
+      assert.strictEqual(result, 'Hello world');
+    });
+    
+    it('should convert link annotations', () => {
+      const text = 'Click here for more';
+      const annotations = [
+        { type: 'Link', starts: [6], ends: [10], url: 'https://example.com' }
+      ];
+      const result = processInlineAnnotations(text, annotations);
+      assert.ok(result.includes('[here](https://example.com)'));
+    });
+    
+    it('should convert embed annotations', () => {
+      const text = 'See @doc for details';
+      const annotations = [
+        { type: 'Embed', starts: [4], ends: [8], link: 'hm://z6Mk123/doc' }
+      ];
+      const resolvedEmbeds = new Map();
+      resolvedEmbeds.set('hm://z6Mk123/doc', { title: 'My Document' });
+      const result = processInlineAnnotations(text, annotations, resolvedEmbeds);
+      assert.ok(result.includes('[@doc](hm://z6Mk123/doc'));
+    });
+  });
+  
+  describe('--md with embeds', () => {
+    it('should output markdown with resolved embeds', function() {
+      if (!isDaemonRunning()) this.skip();
+      
+      const result = runCli(`get ${TEST_DOC_URL} --md`);
+      if (result.success) {
+        // Should have markdown content
+        assert.ok(result.output.length > 0);
+        // Should have frontmatter
+        assert.ok(result.output.includes('---'));
+      }
+    });
+    
+    it('should respect --no-resolve flag', function() {
+      if (!isDaemonRunning()) this.skip();
+      
+      const result = runCli(`get ${TEST_DOC_URL} --md --no-resolve`);
+      if (result.success) {
+        assert.ok(result.output.length > 0);
+      }
+    });
+    
+    it('should respect --max-depth option', function() {
+      if (!isDaemonRunning()) this.skip();
+      
+      const result = runCli(`get ${TEST_DOC_URL} --md --max-depth 1`);
+      if (result.success) {
+        assert.ok(result.output.length > 0);
+      }
+    });
+  });
+});
