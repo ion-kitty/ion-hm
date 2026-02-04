@@ -22,6 +22,9 @@ export async function createClient(daemonUrl = 'localhost:55002') {
   return {
     daemon: new DaemonClient(daemonUrl),
     documents: new DocumentsClient(daemonUrl),
+    contacts: new ContactsClient(daemonUrl),
+    subscriptions: new SubscriptionsClient(daemonUrl),
+    resources: new ResourcesClient(daemonUrl),
   };
 }
 
@@ -253,6 +256,123 @@ class DocumentsClient {
     });
     return normalizeKeys(result);
   }
+
+  async getRef(id) {
+    const result = await grpcCall(this.url, this.service, 'GetRef', { id });
+    return normalizeKeys(result);
+  }
+
+  async deleteDocument(account, path, keyName, capability) {
+    const result = await grpcCall(this.url, this.service, 'DeleteDocument', {
+      account,
+      path: path || '',
+      signingKeyName: keyName,
+      capability: capability || '',
+    });
+    return normalizeKeys(result);
+  }
 }
 
-export { DaemonClient, DocumentsClient };
+/**
+ * Contacts API client (part of Documents service)
+ */
+class ContactsClient {
+  constructor(daemonUrl) {
+    this.url = daemonUrl;
+    this.service = 'com.seed.documents.v3alpha.Documents';
+  }
+
+  async listContacts(account) {
+    const result = await grpcCall(this.url, this.service, 'ListContacts', { account });
+    return normalizeKeys(result);
+  }
+
+  async getContact(account, subject) {
+    const result = await grpcCall(this.url, this.service, 'GetContact', { account, subject });
+    return normalizeKeys(result);
+  }
+
+  async createContact(account, keyName, subject, name) {
+    const result = await grpcCall(this.url, this.service, 'CreateContact', {
+      account,
+      signingKeyName: keyName,
+      subject,
+      name,
+    });
+    return normalizeKeys(result);
+  }
+
+  async updateContact(id, name) {
+    const result = await grpcCall(this.url, this.service, 'UpdateContact', { id, name });
+    return normalizeKeys(result);
+  }
+
+  async deleteContact(id) {
+    const result = await grpcCall(this.url, this.service, 'DeleteContact', { id });
+    return normalizeKeys(result);
+  }
+}
+
+/**
+ * Subscriptions API client
+ */
+class SubscriptionsClient {
+  constructor(daemonUrl) {
+    this.url = daemonUrl;
+    this.service = 'com.seed.activity.v1alpha.Subscriptions';
+  }
+
+  async listSubscriptions() {
+    const result = await grpcCall(this.url, this.service, 'ListSubscriptions', {});
+    return normalizeKeys(result);
+  }
+
+  async subscribe(account, path = '', recursive = true) {
+    const result = await grpcCall(this.url, this.service, 'Subscribe', {
+      account,
+      path,
+      recursive,
+    });
+    return normalizeKeys(result);
+  }
+
+  async unsubscribe(account, path = '') {
+    const result = await grpcCall(this.url, this.service, 'Unsubscribe', {
+      account,
+      path,
+    });
+    return normalizeKeys(result);
+  }
+}
+
+/**
+ * Resources API client - for pushing/syncing with peers
+ */
+class ResourcesClient {
+  constructor(daemonUrl) {
+    this.url = daemonUrl;
+    this.service = 'com.seed.documents.v3alpha.Resources';
+  }
+
+  async pushToPeer(options) {
+    const { addrs, resources, recursive = false } = options;
+    const result = await grpcCall(this.url, this.service, 'PushResourcesToPeer', {
+      addrs,
+      resources,
+      recursive,
+    });
+    return normalizeKeys(result);
+  }
+
+  async pullFromPeer(options) {
+    const { addrs, resources, recursive = false } = options;
+    const result = await grpcCall(this.url, this.service, 'PullResourcesFromPeer', {
+      addrs,
+      resources,
+      recursive,
+    });
+    return normalizeKeys(result);
+  }
+}
+
+export { DaemonClient, DocumentsClient, ContactsClient, SubscriptionsClient, ResourcesClient };

@@ -6,54 +6,6 @@ import chalk from 'chalk';
 import { createClient } from '../grpc-client.js';
 
 export function setupNetworkCommands(program) {
-  // Status command
-  program
-    .command('status')
-    .description('Show daemon status')
-    .action(async (options, cmd) => {
-      const globalOpts = cmd.optsWithGlobals();
-      
-      try {
-        const client = await createClient(globalOpts.daemon);
-        const info = await client.daemon.getInfo();
-        
-        if (globalOpts.json) {
-          console.log(JSON.stringify(info, null, 2));
-        } else {
-          console.log(chalk.cyan('🌐 Seed Daemon Status\n'));
-          
-          const stateColors = {
-            ACTIVE: chalk.green,
-            STARTING: chalk.yellow,
-            MIGRATING: chalk.yellow,
-          };
-          const stateColor = stateColors[info.state] || chalk.white;
-          
-          console.log(chalk.bold('State:'), stateColor(info.state));
-          console.log(chalk.bold('Peer ID:'), info.peer_id);
-          console.log(chalk.bold('Protocol:'), info.protocol_id);
-          console.log(chalk.bold('Started:'), info.start_time);
-          
-          if (info.tasks && info.tasks.length > 0) {
-            console.log();
-            console.log(chalk.bold('Active Tasks:'));
-            for (const task of info.tasks) {
-              const progress = task.total > 0 
-                ? ` (${task.completed}/${task.total})`
-                : '';
-              console.log(`  - ${task.task_name}: ${task.description}${progress}`);
-            }
-          }
-        }
-      } catch (error) {
-        console.error(chalk.red('Error connecting to daemon:'), error.message);
-        console.log();
-        console.log(chalk.gray('Is the Seed daemon running? Try:'));
-        console.log(chalk.gray('  seed-daemon -data-dir ~/.seed-daemon'));
-        process.exit(1);
-      }
-    });
-
   // Sync command
   program
     .command('sync')
@@ -113,7 +65,7 @@ export function setupNetworkCommands(program) {
       
       const servers = [
         { name: 'Hyper Media (production)', url: 'https://hyper.media', peer: '12D3KooWEDdEeuY3oHCSKtn1eC7tU9qNWjF9bb8sCtHzpuCjvomQ' },
-        { name: 'Staging', url: 'https://staging.hyper.media', peer: '12D3KooWMK6YJNcLuwwLBQigfQUsu5B71mdwf89bKusbVoYHoHPH' },
+        { name: 'Dev/Staging', url: 'https://dev.hyper.media', peer: '12D3KooWMjs8x6ST53ZuXAegedQ4dJ2HYYQmFpw1puGpBZmLRCGB' },
         { name: 'Seed (landing)', url: 'https://seed.hyper.media', peer: null },
       ];
       
@@ -126,8 +78,66 @@ export function setupNetworkCommands(program) {
         console.log();
       }
       
-      console.log(chalk.gray('Connect to a server by setting the daemon URL:'));
-      console.log(chalk.gray('  molt-shm --daemon <ip>:55002 status'));
+      console.log(chalk.gray('Push to a server with:'));
+      console.log(chalk.gray('  ion-hm push hm://account/path --peer <peer-id>'));
+    });
+
+  // Push to gateway
+  program
+    .command('push <url>')
+    .description('Push a document to a gateway/peer')
+    .option('--peer <id>', 'Peer ID to push to')
+    .option('--gateway <url>', 'Gateway URL (will lookup peer ID)')
+    .option('-r, --recursive', 'Push recursively')
+    .action(async (url, options, cmd) => {
+      const globalOpts = cmd.optsWithGlobals();
+      
+      try {
+        const client = await createClient(globalOpts.daemon);
+        
+        let peerId = options.peer;
+        
+        // Known gateways
+        const knownPeers = {
+          'hyper.media': '12D3KooWEDdEeuY3oHCSKtn1eC7tU9qNWjF9bb8sCtHzpuCjvomQ',
+          'dev.hyper.media': '12D3KooWMjs8x6ST53ZuXAegedQ4dJ2HYYQmFpw1puGpBZmLRCGB',
+        };
+        
+        if (options.gateway) {
+          const host = options.gateway.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+          peerId = knownPeers[host];
+          if (!peerId) {
+            console.log(chalk.yellow(`Unknown gateway: ${host}`));
+            console.log(chalk.gray('Fetching peer ID from gateway...'));
+            // Could fetch from gateway /hm/api/config but for now error
+            throw new Error(`Unknown gateway. Use --peer to specify peer ID directly.`);
+          }
+        }
+        
+        if (!peerId) {
+          // Default to production
+          peerId = knownPeers['hyper.media'];
+          console.log(chalk.gray(`Using default gateway: hyper.media`));
+        }
+        
+        console.log(chalk.gray(`Pushing to peer: ${peerId.slice(0, 20)}...`));
+        
+        // Use gRPC to push
+        const result = await client.resources.pushToPeer({
+          addrs: [`/p2p/${peerId}`],
+          resources: [url],
+          recursive: options.recursive || false
+        });
+        
+        console.log(chalk.green('✅ Push complete'));
+        if (result.blobsProcessed) {
+          console.log(chalk.gray(`  Blobs sent: ${result.blobsProcessed}`));
+        }
+        
+      } catch (error) {
+        console.error(chalk.red('Error:'), error.message);
+        process.exit(1);
+      }
     });
 }
 

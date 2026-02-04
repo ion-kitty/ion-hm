@@ -1,22 +1,24 @@
 {
-  "name": "molt-shm",
-  "version": "0.1.0",
-  "description": "Seed Hypermedia CLI for AI agents (molties) - easy read/write operations",
+  "name": "ion-hm",
+  "version": "0.2.0",
+  "description": "Seed Hypermedia CLI - read, write, manage documents and daemon",
   "type": "module",
   "bin": {
-    "molt-shm": "./bin/molt-shm.js"
+    "ion-hm": "./bin/ion-hm.js"
   },
   "main": "./src/index.js",
   "scripts": {
-    "start": "node bin/molt-shm.js"
+    "start": "node bin/ion-hm.js",
+    "test": "node --test test/*.test.js",
+    "test:verbose": "node --test --test-reporter spec test/*.test.js"
   },
   "keywords": [
     "seed",
     "hypermedia",
     "cli",
-    "ai-agent",
-    "moltbook",
-    "molt"
+    "daemon",
+    "p2p",
+    "decentralized"
   ],
   "author": "IonBobcat",
   "license": "MIT",

@@ -1,7 +1,7 @@
 /**
  * Write commands - Create and update SHM documents
  * 
- * This is the heart of molt-shm - making it easy for AI agents to publish!
+ * This is the heart of ion-hm - making it easy for AI agents to publish!
  */
 
 import chalk from 'chalk';
@@ -28,7 +28,7 @@ export function setupWriteCommands(program) {
         const keysResult = await client.daemon.listKeys();
         const key = keysResult.keys?.find(k => k.name === keyName);
         if (!key) {
-          console.error(chalk.red(`Key "${keyName}" not found. Run: molt-shm keys list`));
+          console.error(chalk.red(`Key "${keyName}" not found. Run: ion-hm keys list`));
           process.exit(1);
         }
         
@@ -390,6 +390,112 @@ export function setupWriteCommands(program) {
       }
     });
 
+  // Update document from JSON (replace all content)
+  program
+    .command('update-from-json <key-name> <file>')
+    .description('Update a document with content from a JSON file (replaces all content)')
+    .option('-u, --url <url>', 'Target hm:// URL to update')
+    .action(async (keyName, file, options, cmd) => {
+      const globalOpts = cmd.optsWithGlobals();
+      
+      try {
+        if (!existsSync(file)) {
+          console.error(chalk.red(`File not found: ${file}`));
+          process.exit(1);
+        }
+        
+        if (!options.url) {
+          console.error(chalk.red('--url is required (e.g., --url hm://z6Mk.../path)'));
+          process.exit(1);
+        }
+        
+        const doc = JSON.parse(readFileSync(file, 'utf-8'));
+        
+        // Validate JSON has content
+        if (!doc.content || doc.content.length === 0) {
+          console.error(chalk.red('Error: JSON file has no content. This would wipe the document.'));
+          console.error(chalk.yellow('If you only want to update metadata, use: ion-hm update --set-meta'));
+          process.exit(1);
+        }
+        
+        const { account, path } = parseHmUrl(options.url);
+        
+        const client = await createClient(globalOpts.daemon);
+        
+        // Get current document to get version and existing blocks
+        let baseVersion = '';
+        let existingBlocks = [];
+        try {
+          const existingDoc = await client.documents.getDocument(account, path);
+          baseVersion = existingDoc.version;
+          existingBlocks = flattenBlocks(existingDoc.content || []);
+        } catch (e) {
+          // Document doesn't exist - will create new
+        }
+        
+        // Build changes
+        const changes = [];
+        
+        // Add metadata
+        if (doc.metadata) {
+          for (const [k, v] of Object.entries(doc.metadata)) {
+            changes.push({
+              set_metadata: { key: k, value: String(v) },
+            });
+          }
+        }
+        
+        // Add new content (only delete existing blocks if we have new content to add)
+        if (doc.content && doc.content.length > 0) {
+          // Delete all existing blocks first
+          for (const blockId of existingBlocks) {
+            changes.push({ delete_block: blockId });
+          }
+          assignBlockIds(doc.content);
+          const nodes = flattenContentWithParent(doc.content);
+          
+          for (const { node, parent, leftSibling } of nodes) {
+            const b = node.block;
+            
+            changes.push({
+              replace_block: {
+                id: b.id,
+                type: b.type,
+                text: b.text || '',
+                link: b.link,
+                attributes: b.attributes,
+                annotations: b.annotations,
+              },
+            });
+            
+            changes.push({
+              move_block: {
+                block_id: b.id,
+                parent: parent || '',
+                left_sibling: leftSibling || '',
+              },
+            });
+          }
+        }
+        
+        const result = await client.documents.createDocumentChange({
+          account,
+          path,
+          baseVersion,
+          changes,
+          keyName,
+        });
+        
+        console.log(chalk.green('✅ Document updated from JSON!'));
+        console.log(chalk.cyan(`📄 hm://${account}${path}`));
+        console.log(chalk.gray(`Version: ${result.version}`));
+        
+      } catch (error) {
+        console.error(chalk.red('Error:'), error.message);
+        process.exit(1);
+      }
+    });
+
   // Delete document (create tombstone ref)
   program
     .command('delete <key-name> <url>')
@@ -486,8 +592,9 @@ function jsonDocToChanges(doc) {
     }
   }
   
-  // Content
+  // Content - auto-generate IDs if missing
   if (doc.content) {
+    assignBlockIds(doc.content);
     const nodes = flattenContentWithParent(doc.content);
     
     for (const { node, parent, leftSibling } of nodes) {
@@ -515,6 +622,32 @@ function jsonDocToChanges(doc) {
   }
   
   return changes;
+}
+
+// Auto-generate block IDs if missing
+function assignBlockIds(content) {
+  for (const node of content) {
+    if (!node.block.id) {
+      node.block.id = Math.random().toString(36).slice(2, 10);
+    }
+    if (node.children && node.children.length > 0) {
+      assignBlockIds(node.children);
+    }
+  }
+}
+
+// Flatten all block IDs from content tree
+function flattenBlocks(content) {
+  const ids = [];
+  for (const node of content) {
+    if (node.block?.id) {
+      ids.push(node.block.id);
+    }
+    if (node.children && node.children.length > 0) {
+      ids.push(...flattenBlocks(node.children));
+    }
+  }
+  return ids;
 }
 
 function flattenContentWithParent(content, parentId = null) {

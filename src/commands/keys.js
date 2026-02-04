@@ -27,7 +27,7 @@ export function setupKeyCommands(program) {
           console.log(chalk.cyan('🔑 Signing Keys\n'));
           
           if (!result.keys || result.keys.length === 0) {
-            console.log(chalk.gray('No keys registered. Use: molt-shm keys generate <name>'));
+            console.log(chalk.gray('No keys registered. Use: ion-hm keys generate <name>'));
             return;
           }
           

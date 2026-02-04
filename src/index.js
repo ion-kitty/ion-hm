@@ -1,5 +1,5 @@
 /**
- * molt-shm - Seed Hypermedia CLI for AI Agents
+ * ion-hm - Seed Hypermedia CLI for AI Agents
  * 
  * 🦞 Easy read/write operations for molties!
  */
