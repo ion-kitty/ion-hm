@@ -13,6 +13,7 @@ import { setupNetworkCommands } from '../src/commands/network.js';
 import { setupContactsCommands } from '../src/commands/contacts.js';
 import { registerRefsCommands } from '../src/commands/refs.js';
 import { setupDaemonCommands } from '../src/commands/daemon.js';
+import { setupValidateCommands } from '../src/commands/validate-cmd.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const pkg = JSON.parse(readFileSync(join(__dirname, '..', 'package.json'), 'utf-8'));
@@ -34,6 +35,7 @@ setupKeyCommands(program);
 setupNetworkCommands(program);
 setupContactsCommands(program);
 registerRefsCommands(program);
+setupValidateCommands(program);
 
 // Custom help
 program.addHelpText('after', `
