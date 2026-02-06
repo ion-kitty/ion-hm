@@ -61,13 +61,16 @@ const SHOULD_LINK_PATTERNS = [
 
 /**
  * Recursively extract all blocks from content
+ * Each block gets a `hasChildren` flag to identify list containers
  */
 function extractAllBlocks(content, blocks = []) {
   if (!content) return blocks;
   
   for (const item of content) {
     if (item.block) {
-      blocks.push(item.block);
+      // Add hasChildren flag to identify list containers
+      const block = { ...item.block, hasChildren: !!(item.children && item.children.length > 0) };
+      blocks.push(block);
     }
     if (item.children) {
       extractAllBlocks(item.children, blocks);
@@ -141,12 +144,17 @@ export async function validateDocument(account, path = '') {
       }
       
       // Check for empty text in blocks that should have text
+      // Skip paragraphs with children (these are list containers, which are valid empty)
       if (textBearingTypes.includes(block.type) && !block.text) {
-        issues.push({
-          type: 'empty-text',
-          message: `${block.type} block has no text content`,
-          blockId: block.id
-        });
+        // List containers: empty paragraphs that serve as bullet list parents
+        const isListContainer = block.type === 'Paragraph' && block.hasChildren;
+        if (!isListContainer) {
+          issues.push({
+            type: 'empty-text',
+            message: `${block.type} block has no text content`,
+            blockId: block.id
+          });
+        }
       }
     }
     
